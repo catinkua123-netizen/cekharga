@@ -29,10 +29,20 @@
   main { padding: 16px; }
   .btn.lain, .lain { background: #dcebe6; color: #0b5d51; }
   #kamera { border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
-  #hasil:not(:empty) { background: #ffcf33; padding: 18px; border-radius: 14px; margin-bottom: 12px; }
+  #hasil:not(:empty) { margin-bottom: 12px; }
+  .kartu { display: grid; grid-template-columns: 88px 1fr; background: #fff; border: 2px solid #0b5d51; border-radius: 14px; overflow: hidden; }
+  .gbr { display: flex; align-items: center; justify-content: center; background: #dcebe6; border-right: 2px solid #0b5d51; font-size: 12px; min-height: 96px; }
+  #hasil .gbr img { width: 100%; height: 100%; max-height: 110px; object-fit: contain; margin: 0; border-radius: 0; }
+  .isi { padding: 10px 12px; min-width: 0; overflow-wrap: anywhere; }
+  .isi strong { display: block; font-size: 22px; color: #0b5d51; }
+  .baris { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #b8cfc8; }
+  .baris span { flex: 1; min-width: 0; }
+  .baris button { width: 40px; margin: 0; padding: 8px 0; }
+  .total { display: flex; justify-content: space-between; font-size: 22px; font-weight: 800; margin: 12px 0; }
+  #struk { background: #f3f7f5; overflow: auto; align-items: flex-start; }
+  @media print { body > :not(#struk) { display: none !important; } #struk { position: static; background: none; padding: 0; } #struk button { display: none; } }
   #hasil img, #pratinjau { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 12px; border-radius: 10px; }
-  .harga { font-size: 44px; font-weight: 900; }
-  .layar { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6,40,35,.75); text-align: center; }
+    .layar { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6,40,35,.75); text-align: center; }
   .kotak { background: #fff; color: #12302b; border-radius: 20px; padding: 24px; max-width: 320px; width: 100%; }
   .putar { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; border: 6px solid #dcebe6; border-top-color: #ffcf33; border-right-color: #0b5d51; animation: putar .8s linear infinite; }
   @keyframes putar { to { transform: rotate(360deg); } }
@@ -70,9 +80,22 @@
       <input id="kategori" placeholder="Kategori">
       <button id="simpan">Simpan barang</button>
     </div>
+    <section id="keranjang" hidden>
+      <h2>Keranjang belanja</h2>
+      <div id="daftar"></div>
+      <div class="total"><span>Total</span><span id="total"></span></div>
+      <input id="pembeli" placeholder="Nama pembeli (boleh kosong)">
+      <button id="bayar">Selesaikan transaksi</button>
+    </section>
   </main>
 </div>
 <div id="bantu" hidden></div>
+<div id="struk" class="layar" hidden><div class="kotak">
+  <div id="isiStruk"></div>
+  <button id="wa">Kirim invoice</button>
+  <button id="cetak" class="lain">Cetak / simpan PDF</button>
+  <button id="lanjut" class="lain">Transaksi baru</button>
+</div></div>
 <div id="tunggu" class="layar" role="status" hidden><div class="kotak"><div class="putar"></div><b id="teksTunggu"></b></div></div>
 <div id="popup" class="layar" role="alertdialog" aria-labelledby="judulPopup" hidden><div class="kotak">
   <h2 id="judulPopup">Barcode belum terbaca</h2>
@@ -87,6 +110,8 @@ const $ = id => document.getElementById(id);
 let scanner = null, baru = '', foto = '';
 let token = '', toko = '';
 let waktu = null, gagalFoto = 0;
+let cart = [], idJual = '', teksStruk = '';
+const rp = n => 'Rp' + Number(n).toLocaleString('id-ID');
 const tunggu = t => { $('teksTunggu').textContent = t || ''; $('tunggu').hidden = !t; };
 try { token = localStorage.token || ''; toko = localStorage.toko || ''; } catch (e) {}
 
@@ -105,6 +130,8 @@ function keluar(info) {
   berhenti();
   $('hasil').innerHTML = '';
   $('form').hidden = true;
+  cart = []; idJual = ''; gambarCart();
+  $('struk').hidden = true;
   $('info').textContent = info || '';
   layar(false);
 }
@@ -136,7 +163,33 @@ $('masuk').onclick = async () => {
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 $('logout').onclick = () => keluar();
 
-async function cari(kode) {
+function gambarCart() {
+  $('keranjang').hidden = !cart.length;
+  $('daftar').innerHTML = cart.map((x, i) => '<div class="baris"><span><b>' + aman(x.nama) + '</b><br>' + x.qty + ' x ' + rp(x.harga) + '</span><button data-i="' + i + '" data-n="-1" aria-label="Kurangi">−</button><button data-i="' + i + '" data-n="1" aria-label="Tambah">+</button></div>').join('');
+  $('total').textContent = rp(cart.reduce((t, x) => t + x.harga * x.qty, 0));
+}
+function ubah(x, n) {
+  if (x.stok !== '' && x.qty + n > Number(x.stok)) return false;
+  x.qty += n;
+  cart = cart.filter(y => y.qty > 0);
+  gambarCart();
+  return true;
+}
+$('daftar').onclick = e => {
+  const b = e.target.closest('button');
+  if (b && !ubah(cart[b.dataset.i], Number(b.dataset.n))) pesan('Stok tidak cukup.');
+};
+function masukCart(d) {
+  if (d.harga === '') return 'Harga belum diisi.';
+  let x = cart.find(y => y.kode === d.kode);
+  if (!x) x = { kode: d.kode, nama: d.nama, harga: Number(d.harga), stok: d.stok, qty: 0 };
+  if (x.stok !== '' && x.qty + 1 > Number(x.stok)) return 'Stok habis / tidak cukup.';
+  if (!cart.includes(x)) cart.push(x);
+  ubah(x, 1);
+  return 'Masuk keranjang ✓';
+}
+
+async function cari(kode, tambah = true) {
   kode = kode.replace(/\s/g, '');
   if (!kode) return pesan('Isi atau scan barcode dulu.');
   $('kode').value = kode;
@@ -147,11 +200,14 @@ async function cari(kode) {
     const d = await kirim({ aksi: 'cari', kode });
     if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
     if (d.status === 'error') return pesan(d.pesan);
-    let h = d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : '';
-    if (d.nama) h += '<b>' + aman(d.nama) + '</b>';
-    if (d.status === 'toko') {
-      h += '<div class="harga">' + (d.harga === '' ? '-' : 'Rp' + Number(d.harga).toLocaleString('id-ID')) + '</div>Stok: ' + aman(d.stok) + '<br>' + aman(d.kategori);
-    } else {
+    let h = '';
+    if (d.nama) {
+      const info = d.status === 'toko'
+        ? '<strong>' + (d.harga === '' ? '-' : rp(d.harga)) + '</strong>Stok: ' + aman(d.stok) + '<br>Kategori: ' + aman(d.kategori) + (tambah ? '<br><i>' + masukCart(d) + '</i>' : '')
+        : '<br>Data dari database dunia';
+      h = '<div class="kartu"><div class="gbr">' + (d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : 'Tanpa foto') + '</div><div class="isi"><b>' + aman(d.nama) + '</b>' + info + '</div></div>';
+    }
+    if (d.status !== 'toko') {
       h += '<p>Belum ada di toko. Foto barangnya dan lengkapi data.</p>';
       baru = kode; foto = '';
       ['harga', 'stok', 'kategori'].forEach(i => $(i).value = '');
@@ -232,7 +288,7 @@ $('simpan').onclick = async () => {
   try {
     const d = await kirim({ aksi: 'simpan', kode: baru, foto, nama: $('nama').value,
       harga: $('harga').value, stok: $('stok').value, kategori: $('kategori').value });
-    if (d.status === 'tersimpan') await cari(baru);
+    if (d.status === 'tersimpan') await cari(baru, false);
     else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
@@ -241,6 +297,36 @@ $('simpan').onclick = async () => {
   tunggu();
   $('simpan').disabled = false;
 };
+$('bayar').onclick = async () => {
+  if (!idJual) idJual = Date.now() + '-' + Math.random().toString(36).slice(2);
+  await berhenti();
+  $('bayar').disabled = true;
+  tunggu('Menyimpan transaksi…');
+  try {
+    const d = await kirim({ aksi: 'jual', id: idJual, pembeli: $('pembeli').value, items: cart.map(x => ({ kode: x.kode, qty: x.qty })) });
+    if (d.status === 'terjual') {
+      $('isiStruk').innerHTML = '<h2>' + aman(toko) + '</h2><p>' + aman(d.no) + '<br>' + aman(d.tanggal) + '<br>Pembeli: ' + aman(d.pembeli) + '</p>' +
+        d.items.map(x => '<div class="baris"><span>' + aman(x.nama) + '<br>' + x.qty + ' x ' + rp(x.harga) + '</span><b>' + rp(x.qty * x.harga) + '</b></div>').join('') +
+        '<div class="total"><span>Total</span><span>' + rp(d.total) + '</span></div>';
+      teksStruk = [toko, d.no, d.tanggal, 'Pembeli: ' + d.pembeli, '', ...d.items.map(x => x.nama + '  ' + x.qty + ' x ' + rp(x.harga) + ' = ' + rp(x.qty * x.harga)), '', 'TOTAL: ' + rp(d.total), 'Terima kasih'].join('\n');
+      $('struk').hidden = false;
+      cart = []; idJual = ''; gambarCart();
+      $('pembeli').value = $('kode').value = '';
+      $('hasil').innerHTML = '';
+    } else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
+    else pesan(d.pesan);
+  } catch (e) {
+    pesan('Koneksi terputus. Tekan Selesaikan transaksi lagi.');
+  }
+  tunggu();
+  $('bayar').disabled = false;
+};
+$('wa').onclick = () => {
+  if (navigator.share) navigator.share({ text: teksStruk }).catch(() => {});
+  else window.open('https://wa.me/?text=' + encodeURIComponent(teksStruk));
+};
+$('cetak').onclick = () => window.print();
+$('lanjut').onclick = () => $('struk').hidden = true;
 $('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
 $('tutup').onclick = () => { $('popup').hidden = true; $('kode').focus(); };
 $('cari').onclick = () => cari($('kode').value);
