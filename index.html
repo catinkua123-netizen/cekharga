@@ -7,13 +7,14 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #eef1f4; color: #14213d; }
   main { max-width: 440px; margin: auto; }
   h1 { margin: 0 0 12px; font-size: 26px; }
-  button, .btn, input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 14px; border-radius: 10px; border: 2px solid #14213d; }
+  button, .btn, input { width: 100%; font: inherit; font-size: 17px; padding: 14px; border-radius: 10px; border: 2px solid #14213d; }
   button, .btn { display: block; text-align: center; background: #14213d; color: #fff; margin-bottom: 8px; cursor: pointer; }
   .btn { background: #fff; color: #14213d; }
-  input[type=text] { background: #fff; margin-bottom: 8px; }
+  input { background: #fff; margin-bottom: 8px; }
   #kamera { border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
   #hasil:not(:empty) { background: #ffdd33; padding: 18px; border-radius: 6px; margin-top: 8px; }
   #hasil img { max-width: 100%; max-height: 180px; display: block; margin-bottom: 10px; }
@@ -31,14 +32,25 @@
   <input id="kode" type="text" inputmode="numeric" placeholder="Atau ketik angka barcode">
   <button id="cari">Cari barang</button>
   <div id="hasil" aria-live="polite"></div>
+  <button id="buka" hidden>Tambah ke database</button>
+  <div id="form" hidden>
+    <input id="nama" placeholder="Nama barang">
+    <input id="harga" type="number" inputmode="numeric" placeholder="Harga">
+    <input id="stok" type="number" inputmode="numeric" placeholder="Stok">
+    <input id="kategori" placeholder="Kategori">
+    <input id="gambar" placeholder="ID gambar Drive (boleh kosong)">
+    <input id="pin" type="password" inputmode="numeric" placeholder="PIN">
+    <button id="simpan">Simpan barang</button>
+  </div>
 </main>
 <div id="bantu" hidden></div>
 
 <script>
 // GANTI dengan link Web app kamu (berakhiran /exec)
-const API = 'https://script.google.com/macros/s/AKfycbyYDk-PvEGluHAXaqja_ZWqiL-QcihU0GdodrVqShSgxrBdZ5gkYHE5wasTJlXLMqel/exec';
+const API = 'TEMPEL_LINK_EXEC_DI_SINI';
 const $ = id => document.getElementById(id);
 let scanner = null;
+let barcodeBaru = '';
 
 const aman = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pesan = t => $('hasil').innerHTML = aman(t);
@@ -49,6 +61,7 @@ async function cari(kode) {
   if (!API.startsWith('https://')) return pesan('Link /exec belum ditempel di index.html.');
   $('kode').value = kode;
   pesan('Mencari…');
+  $('buka').hidden = $('form').hidden = true;
   try {
     const res = await fetch(API + '?kode=' + encodeURIComponent(kode));
     tampil(await res.json());
@@ -58,8 +71,14 @@ async function cari(kode) {
 }
 
 function tampil(d) {
+  if (d.status === 'dunia' || d.status === 'kosong' || d.status === 'gagal') {
+    barcodeBaru = d.kode;
+    $('buka').hidden = false;
+    $('nama').value = d.nama || '';
+    ['harga', 'stok', 'kategori', 'gambar'].forEach(i => $(i).value = '');
+  }
   if (d.status === 'error') return pesan('Kesalahan di Apps Script: ' + d.pesan);
-  if (d.status === 'kosong') return pesan('Barang ' + d.kode + ' belum ada. Tambahkan di sheet Barang.');
+  if (d.status === 'kosong') return pesan('Barang ' + d.kode + ' belum ada. Tambahkan lewat tombol di bawah.');
   if (d.status === 'gagal') return pesan('Tidak ada di sheet, dan database dunia sedang tidak bisa diakses. Coba lagi.');
   let h = d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : '';
   h += '<div class="nama">' + aman(d.nama) + '</div>';
@@ -83,11 +102,11 @@ async function berhenti() {
 
 $('live').onclick = async () => {
   if (scanner) return berhenti();
-  scanner = new Html5Qrcode('kamera');
+  scanner = new Html5Qrcode('kamera', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
   $('live').textContent = 'Tutup kamera';
   try {
     await scanner.start({ facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 260, height: 140 } },
+      { fps: 10, qrbox: { width: 300, height: 160 } },
       async teks => { if (!scanner) return; await berhenti(); cari(teks); });
   } catch (e) {
     scanner = null;
@@ -107,6 +126,24 @@ $('foto').onchange = async e => {
     pesan('Barcode tidak terbaca. Foto lebih dekat, terang, dan tegak lurus.');
   }
   e.target.value = '';
+};
+
+$('buka').onclick = () => { $('buka').hidden = true; $('form').hidden = false; };
+$('simpan').onclick = async () => {
+  if (!$('nama').value.trim()) return pesan('Isi nama barang dulu.');
+  $('simpan').disabled = true;
+  pesan('Menyimpan…');
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify({
+      kode: barcodeBaru, nama: $('nama').value, harga: $('harga').value, stok: $('stok').value,
+      kategori: $('kategori').value, foto: $('gambar').value, pin: $('pin').value }) });
+    const j = await res.json();
+    if (j.ok) await cari(barcodeBaru);
+    else pesan(j.pesan);
+  } catch (e) {
+    pesan('Belum pasti tersimpan. Cek sheet atau cari lagi barcodenya.');
+  }
+  $('simpan').disabled = false;
 };
 
 $('cari').onclick = () => cari($('kode').value);
