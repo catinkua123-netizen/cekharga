@@ -93,6 +93,9 @@
   #areaScan { position: relative; margin-bottom: 12px; min-height: 220px; background: #000; border-radius: 14px; overflow: hidden; }
   #areaScan #kamera { margin: 0; }
   #tutupScan { position: absolute; top: 10px; right: 10px; z-index: 4; width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 20px; }
+  #senter { position: absolute; top: 10px; left: 10px; z-index: 4; width: auto; margin: 0; padding: 11px 14px; font-size: 14px; border-radius: 22px; background: rgba(0,0,0,.65); }
+  #senter[aria-pressed="true"] { background: #ffcf33; color: #12302b; }
+  #zoom { position: absolute; left: 16px; bottom: 10px; z-index: 4; width: calc(100% - 32px); margin: 0; padding: 0; }
 </style>
 </head>
 <body>
@@ -115,11 +118,13 @@
     <h2 id="judul">Kasir</h2>
     <div id="areaScan" hidden>
       <div id="kamera"></div>
+      <button id="senter" type="button" aria-pressed="false" hidden>🔦 Senter</button>
+      <input id="zoom" type="range" step="0.1" aria-label="Zoom kamera" hidden>
       <button id="tutupScan" type="button" aria-label="Tutup kamera">✕</button>
     </div>
-    <button id="live"><svg viewBox="0 0 24 24" width="68" height="68" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3M7 8v8M10 8v8M14 8v8M17 8v8"/></svg><span id="teksScan">Scan barcode</span></button>
+    <button id="live"><svg viewBox="0 0 24 24" width="68" height="68" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3M7 8v8M10 8v8M14 8v8M17 8v8"/></svg><span id="teksScan">Scan barcode / QR</span></button>
     <div class="cariBaris">
-      <input id="kode" inputmode="numeric" placeholder="Ketik angka barcode">
+      <input id="kode" placeholder="Ketik kode barang">
       <button id="cari" aria-label="Cari barang"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
     </div>
     <div id="hasil" aria-live="polite"></div>
@@ -162,7 +167,7 @@
 </div></div>
 <div id="tunggu" class="layar" role="status" hidden><div class="kotak"><div class="putar"></div><b id="teksTunggu"></b></div></div>
 <div id="popup" class="layar" role="alertdialog" aria-labelledby="judulPopup" hidden><div class="kotak">
-  <h2 id="judulPopup">Barcode belum terbaca</h2>
+  <h2 id="judulPopup">Kode belum terbaca</h2>
   <p>Kamera mungkin buram. Bersihkan lensa kamera dulu, lalu atur jarak barang sekitar 10–20 cm di tempat yang terang.</p>
   <button id="ulang">Coba lagi</button>
   <button id="tutup" class="lain">Ketik angka saja</button>
@@ -385,7 +390,28 @@ async function cari(kode) {
   }
 }
 
+async function aturKamera(k) {
+  try { await k.applyVideoConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  try {
+    const kemampuan = k.getRunningTrackCameraCapabilities();
+    const lampu = kemampuan.torchFeature(), z = kemampuan.zoomFeature();
+    if (lampu.isSupported()) {
+      $('senter').hidden = false;
+      $('senter').onclick = async () => {
+        const nyala = $('senter').getAttribute('aria-pressed') !== 'true';
+        try { await lampu.apply(nyala); $('senter').setAttribute('aria-pressed', String(nyala)); } catch (e) {}
+      };
+    }
+    if (z.isSupported()) {
+      $('zoom').min = z.min(); $('zoom').max = Math.min(z.max(), 5); $('zoom').value = z.value() || z.min();
+      $('zoom').hidden = false;
+      $('zoom').oninput = () => z.apply(Number($('zoom').value)).catch(() => {});
+    }
+  } catch (e) {}
+}
 function areaKamera(buka) {
+  $('senter').hidden = $('zoom').hidden = true;
+  $('senter').setAttribute('aria-pressed', 'false');
   $('areaScan').hidden = !buka;
   $('live').hidden = buka;
 }
@@ -395,7 +421,7 @@ async function berhenti() {
   if (!scanner) return;
   const s = scanner;
   scanner = null;
-  $('teksScan').textContent = 'Scan barcode';
+  $('teksScan').textContent = 'Scan barcode / QR';
   try { await s.stop(); s.clear(); } catch (e) {}
 }
 $('live').onclick = async () => {
@@ -406,7 +432,9 @@ $('live').onclick = async () => {
   $('teksScan').textContent = 'Selesai scan (tutup kamera)';
   const ini = scanner;
   try {
-    await ini.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 150 } },
+    await ini.start({ facingMode: 'environment' }, { fps: 15, // kotak bidik menyesuaikan layar, muat barcode maupun QR
+        qrbox: (w, h) => ({ width: Math.floor(w * .85), height: Math.floor(h * .7) }),
+        videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } },
       async teks => {
         if (!scanner) return;
         const kini = Date.now();
@@ -424,12 +452,13 @@ $('live').onclick = async () => {
       });
     if (scanner !== ini) { await ini.stop(); ini.clear(); return; } // ditutup sebelum kamera siap
     kodeAkhir = '';
+    aturKamera(ini);
     if (scanner && !kodeAkhir) waktu = setTimeout(async () => { await berhenti(); $('popup').hidden = false; }, 12000);
   } catch (e) {
     if (scanner !== ini) return;
     scanner = null;
     areaKamera(false);
-    $('teksScan').textContent = 'Scan barcode';
+    $('teksScan').textContent = 'Scan barcode / QR';
     pesan('Kamera tidak bisa dibuka. Izinkan kamera di pengaturan situs.');
   }
 };
