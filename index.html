@@ -188,6 +188,7 @@ $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 $('logout').onclick = () => keluar();
 
 function gambarCart() {
+  try { localStorage.cart = JSON.stringify(cart); } catch (e) {}
   $('bayar').disabled = !cart.length;
   $('daftar').innerHTML = !cart.length ? '<p>Belum ada barang. Scan untuk mulai.</p>' : cart.map((x, i) => '<div class="baris"><span><b>' + aman(x.nama) + '</b><br>' + x.qty + ' x ' + rp(x.harga) + '</span><button data-i="' + i + '" data-n="-1" aria-label="Kurangi">−</button><button data-i="' + i + '" data-n="1" aria-label="Tambah">+</button></div>').join('');
   $('total').textContent = rp(cart.reduce((t, x) => t + x.harga * x.qty, 0));
@@ -321,6 +322,7 @@ $('simpan').onclick = async () => {
 };
 $('bayar').onclick = async () => {
   if (!idJual) idJual = Date.now() + '-' + Math.random().toString(36).slice(2);
+  try { localStorage.idJual = idJual; } catch (e) {}
   await berhenti();
   $('bayar').disabled = true;
   tunggu('Menyimpan transaksi…');
@@ -333,6 +335,7 @@ $('bayar').onclick = async () => {
       teksStruk = [toko, d.no, d.tanggal, 'Pembeli: ' + d.pembeli, '', ...d.items.map(x => x.nama + '  ' + x.qty + ' x ' + rp(x.harga) + ' = ' + rp(x.qty * x.harga)), '', 'TOTAL: ' + rp(d.total), 'Terima kasih'].join('\n');
       $('struk').hidden = false;
       cart = []; idJual = ''; gambarCart();
+      try { localStorage.idJual = ''; } catch (e) {}
       $('pembeli').value = $('kode').value = '';
       $('hasil').innerHTML = '';
     } else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
@@ -363,6 +366,7 @@ $('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
 $('tutup').onclick = () => { $('popup').hidden = true; $('kode').focus(); };
 $('cari').onclick = () => cari($('kode').value);
 $('kode').onkeydown = e => { if (e.key === 'Enter') cari($('kode').value); };
+try { cart = JSON.parse(localStorage.cart || '[]'); idJual = localStorage.idJual || ''; } catch (e) {}
 gambarCart();
 layar(!!token);
 </script>
