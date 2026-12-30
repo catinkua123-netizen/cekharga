@@ -1,153 +1,219 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cek harga</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d51">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Cek Harga</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #eef1f4; color: #14213d; }
-  main { max-width: 440px; margin: auto; }
-  h1 { margin: 0 0 12px; font-size: 26px; }
-  button, .btn, input { width: 100%; font: inherit; font-size: 17px; padding: 14px; border-radius: 10px; border: 2px solid #14213d; }
-  button, .btn { display: block; text-align: center; background: #14213d; color: #fff; margin-bottom: 8px; cursor: pointer; }
-  .btn { background: #fff; color: #14213d; }
-  input { background: #fff; margin-bottom: 8px; }
-  #kamera { border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
-  #hasil:not(:empty) { background: #ffdd33; padding: 18px; border-radius: 6px; margin-top: 8px; }
-  #hasil img { max-width: 100%; max-height: 180px; display: block; margin-bottom: 10px; }
-  .nama { font-size: 20px; font-weight: 700; }
-  .harga { font-size: 46px; font-weight: 900; margin: 6px 0; }
-  .kode { font-size: 13px; margin-top: 8px; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f3f7f5; color: #12302b; }
+  #login { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 32px; background: #0b5d51; color: #fff; text-align: center; }
+  #login > *, main, header > div { width: 100%; max-width: 420px; margin-inline: auto; }
+  .logo { width: 104px; height: 104px; margin: 0 auto 8px; }
+  input, button, .btn { display: block; width: 100%; font: inherit; font-size: 17px; padding: 15px; margin-bottom: 12px; border-radius: 14px; border: 1px solid #b8cfc8; }
+  input { background: #fff; color: #12302b; }
+  button, .btn { background: #0b5d51; color: #fff; border: 0; font-weight: 700; text-align: center; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  .sandi { position: relative; }
+  .sandi input { padding-right: 90px; }
+  .sandi button { position: absolute; right: 4px; top: 4px; width: auto; margin: 0; padding: 11px; background: none; color: #0b5d51; }
+  #login #masuk { background: #ffcf33; color: #12302b; }
+  header { background: #0b5d51; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 16px 18px; }
+  header > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; }
+  header button { width: auto; margin: 0; padding: 8px 14px; font-size: 14px; border: 1px solid #fff; }
+  main { padding: 16px; }
+  .btn.lain, .lain { background: #dcebe6; color: #0b5d51; }
+  #kamera { border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
+  #hasil:not(:empty) { background: #ffcf33; padding: 18px; border-radius: 14px; margin-bottom: 12px; }
+  #hasil img, #pratinjau { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 12px; border-radius: 10px; }
+  .harga { font-size: 44px; font-weight: 900; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Cek harga</h1>
-  <div id="kamera"></div>
-  <button id="live">Scan dengan kamera</button>
-  <label class="btn">Foto barcode<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>
-  <input id="kode" type="text" inputmode="numeric" placeholder="Atau ketik angka barcode">
-  <button id="cari">Cari barang</button>
-  <div id="hasil" aria-live="polite"></div>
-  <button id="buka" hidden>Tambah ke database</button>
-  <div id="form" hidden>
-    <input id="nama" placeholder="Nama barang">
-    <input id="harga" type="number" inputmode="numeric" placeholder="Harga">
-    <input id="stok" type="number" inputmode="numeric" placeholder="Stok">
-    <input id="kategori" placeholder="Kategori">
-    <input id="gambar" placeholder="ID gambar Drive (boleh kosong)">
-    <input id="pin" type="password" inputmode="numeric" placeholder="PIN">
-    <button id="simpan">Simpan barang</button>
+<section id="login">
+  <svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="26" fill="#ffcf33"/><path stroke="#12302b" stroke-width="6" d="M24 28v44M36 28v44M52 28v44M62 28v44M76 28v44"/></svg>
+  <h1>Cek Harga</h1>
+  <p>Masuk untuk mulai scan</p>
+  <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
+  <div class="sandi">
+    <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="intip">Lihat</button>
   </div>
-</main>
+  <button id="masuk">Masuk</button>
+  <p id="info" aria-live="polite"></p>
+</section>
+
+<div id="app" hidden>
+  <header><div><h1 id="toko"></h1><button id="logout">Keluar</button></div></header>
+  <main>
+    <div id="kamera"></div>
+    <button id="live">Scan barcode</button>
+    <label class="btn lain">Scan dari foto<input id="fotoKode" type="file" accept="image/*" capture="environment" hidden></label>
+    <input id="kode" inputmode="numeric" placeholder="Ketik angka barcode">
+    <button id="cari" class="lain">Cari barang</button>
+    <div id="hasil" aria-live="polite"></div>
+    <div id="form" hidden>
+      <img id="pratinjau" alt="Foto barang" hidden>
+      <label class="btn lain">Foto barang<input id="fotoBarang" type="file" accept="image/*" capture="environment" hidden></label>
+      <input id="nama" placeholder="Nama barang">
+      <input id="harga" type="number" inputmode="numeric" placeholder="Harga">
+      <input id="stok" type="number" inputmode="numeric" placeholder="Stok">
+      <input id="kategori" placeholder="Kategori">
+      <button id="simpan">Simpan barang</button>
+    </div>
+  </main>
+</div>
 <div id="bantu" hidden></div>
 
 <script>
-// GANTI dengan link Web app kamu (berakhiran /exec)
 const API = 'https://script.google.com/macros/s/AKfycbyYDk-PvEGluHAXaqja_ZWqiL-QcihU0GdodrVqShSgxrBdZ5gkYHE5wasTJlXLMqel/exec';
 const $ = id => document.getElementById(id);
-let scanner = null;
-let barcodeBaru = '';
+let scanner = null, baru = '', foto = '';
+let token = '', toko = '';
+try { token = localStorage.token || ''; toko = localStorage.toko || ''; } catch (e) {}
 
 const aman = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pesan = t => $('hasil').innerHTML = aman(t);
+const kirim = async data => (await fetch(API, { method: 'POST', body: JSON.stringify({ token, ...data }) })).json();
 
-async function cari(kode) {
-  kode = kode.trim();
-  if (!kode) return pesan('Isi atau scan barcode dulu.');
-  if (!API.startsWith('https://')) return pesan('Link /exec belum ditempel di index.html.');
-  $('kode').value = kode;
-  pesan('Mencari…');
-  $('buka').hidden = $('form').hidden = true;
-  try {
-    const res = await fetch(API + '?kode=' + encodeURIComponent(kode));
-    tampil(await res.json());
-  } catch (e) {
-    pesan('Tidak bisa terhubung. Cek internet, link /exec, dan akses "Anyone".');
-  }
+function layar(masuk) {
+  $('login').hidden = masuk;
+  $('app').hidden = !masuk;
+  $('toko').textContent = toko;
+}
+function keluar(info) {
+  token = '';
+  try { localStorage.clear(); } catch (e) {}
+  berhenti();
+  $('hasil').innerHTML = '';
+  $('form').hidden = true;
+  $('info').textContent = info || '';
+  layar(false);
 }
 
-function tampil(d) {
-  if (d.status === 'dunia' || d.status === 'kosong' || d.status === 'gagal') {
-    barcodeBaru = d.kode;
-    $('buka').hidden = false;
-    $('nama').value = d.nama || '';
-    ['harga', 'stok', 'kategori', 'gambar'].forEach(i => $(i).value = '');
+$('intip').onclick = () => {
+  const lihat = $('pass').type === 'password';
+  $('pass').type = lihat ? 'text' : 'password';
+  $('intip').textContent = lihat ? 'Tutup' : 'Lihat';
+};
+$('masuk').onclick = async () => {
+  $('masuk').disabled = true;
+  $('info').textContent = 'Memeriksa…';
+  try {
+    const d = await kirim({ aksi: 'login', user: $('user').value, pass: $('pass').value });
+    if (d.status === 'masuk') {
+      token = d.token; toko = d.toko;
+      try { localStorage.token = token; localStorage.toko = toko; } catch (e) {}
+      $('pass').value = $('info').textContent = '';
+      layar(true);
+    } else $('info').textContent = d.pesan || 'Gagal masuk.';
+  } catch (e) {
+    $('info').textContent = 'Tidak bisa terhubung. Cek internet dan deploy Apps Script.';
   }
-  if (d.status === 'error') return pesan('Kesalahan di Apps Script: ' + d.pesan);
-  if (d.status === 'kosong') return pesan('Barang ' + d.kode + ' belum ada. Tambahkan lewat tombol di bawah.');
-  if (d.status === 'gagal') return pesan('Tidak ada di sheet, dan database dunia sedang tidak bisa diakses. Coba lagi.');
-  let h = d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : '';
-  h += '<div class="nama">' + aman(d.nama) + '</div>';
-  if (d.status === 'toko') {
-    const harga = d.harga === '' ? 'Harga belum diisi' : 'Rp' + Number(d.harga).toLocaleString('id-ID');
-    h += '<div class="harga">' + aman(harga) + '</div><div>Stok: ' + aman(d.stok) + '</div><div>' + aman(d.kategori) + '</div>';
-  } else {
-    h += '<div>' + aman(d.merek) + ' ' + aman(d.ukuran) + '</div><p>Dari Open Food Facts / database terbuka sejenis (tanpa harga).</p>';
+  $('masuk').disabled = false;
+};
+$('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
+$('logout').onclick = () => keluar();
+
+async function cari(kode) {
+  kode = kode.replace(/\s/g, '');
+  if (!kode) return pesan('Isi atau scan barcode dulu.');
+  $('kode').value = kode;
+  $('form').hidden = true;
+  pesan('Mencari…');
+  try {
+    const d = await kirim({ aksi: 'cari', kode });
+    if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
+    if (d.status === 'error') return pesan(d.pesan);
+    let h = d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : '';
+    if (d.nama) h += '<b>' + aman(d.nama) + '</b>';
+    if (d.status === 'toko') {
+      h += '<div class="harga">' + (d.harga === '' ? '-' : 'Rp' + Number(d.harga).toLocaleString('id-ID')) + '</div>Stok: ' + aman(d.stok) + '<br>' + aman(d.kategori);
+    } else {
+      h += '<p>Belum ada di toko. Foto barangnya dan lengkapi data.</p>';
+      baru = kode; foto = '';
+      ['harga', 'stok', 'kategori'].forEach(i => $(i).value = '');
+      $('nama').value = d.nama || '';
+      $('pratinjau').hidden = true;
+      $('form').hidden = false;
+    }
+    $('hasil').innerHTML = h;
+  } catch (e) {
+    pesan('Tidak bisa terhubung. Cek internet lalu coba lagi.');
   }
-  $('hasil').innerHTML = h + '<div class="kode">Barcode ' + aman(d.kode) + '</div>';
-  if (navigator.vibrate) navigator.vibrate(100);
 }
 
 async function berhenti() {
   if (!scanner) return;
   const s = scanner;
   scanner = null;
+  $('live').textContent = 'Scan barcode';
   try { await s.stop(); s.clear(); } catch (e) {}
-  $('live').textContent = 'Scan dengan kamera';
 }
-
 $('live').onclick = async () => {
   if (scanner) return berhenti();
   scanner = new Html5Qrcode('kamera', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
   $('live').textContent = 'Tutup kamera';
   try {
-    await scanner.start({ facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 300, height: 160 } },
+    await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 150 } },
       async teks => { if (!scanner) return; await berhenti(); cari(teks); });
   } catch (e) {
     scanner = null;
-    $('live').textContent = 'Scan dengan kamera';
-    pesan('Kamera tidak bisa dibuka. Izinkan kamera di pengaturan situs, atau pakai Foto barcode.');
+    $('live').textContent = 'Scan barcode';
+    pesan('Kamera tidak bisa dibuka. Izinkan kamera di pengaturan situs.');
   }
 };
-
-$('foto').onchange = async e => {
+$('fotoKode').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   await berhenti();
-  pesan('Membaca foto…');
-  try {
-    cari(await new Html5Qrcode('bantu').scanFile(file, false));
-  } catch (err) {
-    pesan('Barcode tidak terbaca. Foto lebih dekat, terang, dan tegak lurus.');
-  }
+  try { cari(await new Html5Qrcode('bantu').scanFile(file, false)); }
+  catch (err) { pesan('Barcode tidak terbaca. Foto lebih dekat dan terang.'); }
   e.target.value = '';
 };
 
-$('buka').onclick = () => { $('buka').hidden = true; $('form').hidden = false; };
+// foto barang diperkecil dulu supaya cepat terkirim
+$('fotoBarang').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, 900 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = img.width * s; c.height = img.height * s;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', .8);
+    foto = url.split(',')[1];
+    $('pratinjau').src = url;
+    $('pratinjau').hidden = false;
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+  e.target.value = '';
+};
 $('simpan').onclick = async () => {
   if (!$('nama').value.trim()) return pesan('Isi nama barang dulu.');
   $('simpan').disabled = true;
   pesan('Menyimpan…');
   try {
-    const res = await fetch(API, { method: 'POST', body: JSON.stringify({
-      kode: barcodeBaru, nama: $('nama').value, harga: $('harga').value, stok: $('stok').value,
-      kategori: $('kategori').value, foto: $('gambar').value, pin: $('pin').value }) });
-    const j = await res.json();
-    if (j.ok) await cari(barcodeBaru);
-    else pesan(j.pesan);
+    const d = await kirim({ aksi: 'simpan', kode: baru, foto, nama: $('nama').value,
+      harga: $('harga').value, stok: $('stok').value, kategori: $('kategori').value });
+    if (d.status === 'tersimpan') await cari(baru);
+    else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
+    else pesan(d.pesan);
   } catch (e) {
-    pesan('Belum pasti tersimpan. Cek sheet atau cari lagi barcodenya.');
+    pesan('Belum pasti tersimpan. Cari lagi barcodenya untuk mengecek.');
   }
   $('simpan').disabled = false;
 };
-
 $('cari').onclick = () => cari($('kode').value);
 $('kode').onkeydown = e => { if (e.key === 'Enter') cari($('kode').value); };
+layar(!!token);
 </script>
 </body>
 </html>
