@@ -54,6 +54,19 @@
   .cariBaris input { flex: 1; min-width: 0; margin: 0; }
   #cari { flex: none; width: 58px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
   #keranjang { background: #fff; border-radius: 22px; padding: 4px 16px 6px; box-shadow: 0 4px 16px rgba(11,93,81,.1); }
+  select { width: 100%; font: inherit; padding: 12px; margin: 8px 0 12px; border-radius: 12px; }
+  #isiStruk { text-align: left; font-family: "Courier New", monospace; font-size: 14px; line-height: 1.35; }
+  #isiStruk h2, #isiStruk h2 + p { text-align: center; margin: 0 0 8px; }
+  #isiStruk .baris { align-items: flex-end; gap: 6px; padding: 4px 0; border-bottom: 1px dashed #999; }
+  #isiStruk .total { font-size: 1.2em; margin: 8px 0; }
+  @media print {
+    html, body { background: #fff; margin: 0; }
+    #struk { display: block !important; overflow: visible; }
+    #struk .kotak { width: var(--kertas, 58mm); max-width: none; margin: 0; padding: 3mm; border-radius: 0; color: #000; }
+    #struk select { display: none; }
+    #isiStruk { font-size: 11px; }
+    #isiStruk h2 { font-size: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -101,6 +114,7 @@
 <div id="bantu" hidden></div>
 <div id="struk" class="layar" hidden><div class="kotak">
   <div id="isiStruk"></div>
+  <select id="lebar" aria-label="Lebar kertas struk"><option value="58">Kertas struk 58 mm</option><option value="80">Kertas struk 80 mm</option></select>
   <button id="wa">Kirim invoice</button>
   <button id="cetak" class="lain">Cetak / simpan PDF</button>
   <button id="lanjut" class="lain">Transaksi baru</button>
@@ -333,7 +347,17 @@ $('wa').onclick = () => {
   if (navigator.share) navigator.share({ text: teksStruk }).catch(() => {});
   else window.open('https://wa.me/?text=' + encodeURIComponent(teksStruk));
 };
-$('cetak').onclick = () => window.print();
+$('cetak').onclick = () => {
+  const lebar = Number($('lebar').value), isi = $('isiStruk');
+  // ukur tinggi struk supaya panjang halaman pas dengan isinya
+  isi.style.cssText = 'width:' + (lebar - 6) + 'mm;font-size:11px';
+  const tinggi = Math.ceil(isi.scrollHeight * 25.4 / 96) + 12;
+  isi.style.cssText = '';
+  let gaya = $('halaman');
+  if (!gaya) { gaya = document.head.appendChild(document.createElement('style')); gaya.id = 'halaman'; }
+  gaya.textContent = '@page { size: ' + lebar + 'mm ' + tinggi + 'mm; margin: 0; } :root { --kertas: ' + lebar + 'mm; }';
+  window.print();
+};
 $('lanjut').onclick = () => $('struk').hidden = true;
 $('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
 $('tutup').onclick = () => { $('popup').hidden = true; $('kode').focus(); };
