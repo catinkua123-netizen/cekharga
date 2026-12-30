@@ -67,6 +67,9 @@
     #isiStruk { font-size: 11px; }
     #isiStruk h2 { font-size: 14px; }
   }
+  #atur { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  #atur button { width: 42px; margin: 0; padding: 7px 0; }
+  #atur span { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -187,7 +190,15 @@ $('masuk').onclick = async () => {
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 $('logout').onclick = () => keluar();
 
+let kartuIni = null; // barang yang sedang tampil di kartu
+function aturKartu() {
+  const el = $('atur');
+  if (!el || !kartuIni) return;
+  const x = cart.find(y => y.kode === kartuIni.kode);
+  el.innerHTML = '<button data-n="-1" aria-label="Kurangi">−</button><b>' + (x ? x.qty : 0) + '</b><button data-n="1" aria-label="Tambah">+</button><span>di keranjang</span>';
+}
 function gambarCart() {
+  aturKartu();
   try { localStorage.cart = JSON.stringify(cart); } catch (e) {}
   $('bayar').disabled = !cart.length;
   $('daftar').innerHTML = !cart.length ? '<p>Belum ada barang. Scan untuk mulai.</p>' : cart.map((x, i) => '<div class="baris"><span><b>' + aman(x.nama) + '</b><br>' + x.qty + ' x ' + rp(x.harga) + '</span><button data-i="' + i + '" data-n="-1" aria-label="Kurangi">−</button><button data-i="' + i + '" data-n="1" aria-label="Tambah">+</button></div>').join('');
@@ -200,6 +211,13 @@ function ubah(x, n) {
   gambarCart();
   return true;
 }
+$('hasil').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b || !kartuIni) return;
+  const x = cart.find(y => y.kode === kartuIni.kode), n = Number(b.dataset.n);
+  if (x) { if (!ubah(x, n)) alert('Stok tidak cukup.'); }
+  else if (n > 0) { const info = masukCart(kartuIni); aturKartu(); if (!info.includes('✓')) alert(info); }
+};
 $('daftar').onclick = e => {
   const b = e.target.closest('button');
   if (b && !ubah(cart[b.dataset.i], Number(b.dataset.n))) pesan('Stok tidak cukup.');
@@ -228,7 +246,7 @@ async function cari(kode, tambah = true) {
     let h = '';
     if (d.nama) {
       const info = d.status === 'toko'
-        ? '<strong>' + (d.harga === '' ? '-' : rp(d.harga)) + '</strong>Stok: ' + aman(d.stok) + '<br>Kategori: ' + aman(d.kategori) + (tambah ? '<br><i>' + masukCart(d) + '</i>' : '')
+        ? '<strong>' + (d.harga === '' ? '-' : rp(d.harga)) + '</strong>Stok: ' + aman(d.stok) + '<br>Kategori: ' + aman(d.kategori) + (tambah ? '<br><b>' + masukCart(d) + '</b>' : '') + '<div id="atur"></div>'
         : '<br>Data dari database dunia';
       h = '<div class="kartu"><div class="gbr">' + (d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : 'Tanpa foto') + '</div><div class="isi"><b>' + aman(d.nama) + '</b>' + info + '</div></div>';
     }
@@ -242,6 +260,8 @@ async function cari(kode, tambah = true) {
       $('form').hidden = false;
     }
     $('hasil').innerHTML = h;
+    kartuIni = d.status === 'toko' ? d : null;
+    aturKartu();
   } catch (e) {
     pesan('Tidak bisa terhubung. Cek internet lalu coba lagi.');
   } finally {
