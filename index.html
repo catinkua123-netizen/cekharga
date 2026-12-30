@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cek harga</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #eef1f4; color: #14213d; }
+  main { max-width: 440px; margin: auto; }
+  h1 { margin: 0 0 12px; font-size: 26px; }
+  button, .btn, input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 14px; border-radius: 10px; border: 2px solid #14213d; }
+  button, .btn { display: block; text-align: center; background: #14213d; color: #fff; margin-bottom: 8px; cursor: pointer; }
+  .btn { background: #fff; color: #14213d; }
+  input[type=text] { background: #fff; margin-bottom: 8px; }
+  #kamera { border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
+  #hasil:not(:empty) { background: #ffdd33; padding: 18px; border-radius: 6px; margin-top: 8px; }
+  #hasil img { max-width: 100%; max-height: 180px; display: block; margin-bottom: 10px; }
+  .nama { font-size: 20px; font-weight: 700; }
+  .harga { font-size: 46px; font-weight: 900; margin: 6px 0; }
+  .kode { font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cek harga</h1>
+  <div id="kamera"></div>
+  <button id="live">Scan dengan kamera</button>
+  <label class="btn">Foto barcode<input id="foto" type="file" accept="image/*" capture="environment" hidden></label>
+  <input id="kode" type="text" inputmode="numeric" placeholder="Atau ketik angka barcode">
+  <button id="cari">Cari barang</button>
+  <div id="hasil" aria-live="polite"></div>
+</main>
+<div id="bantu" hidden></div>
+
+<script>
+// GANTI dengan link Web app kamu (berakhiran /exec)
+const API = 'TEMPEL_LINK_EXEC_DI_SINI';
+const $ = id => document.getElementById(id);
+let scanner = null;
+
+const aman = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const pesan = t => $('hasil').innerHTML = aman(t);
+
+async function cari(kode) {
+  kode = kode.trim();
+  if (!kode) return pesan('Isi atau scan barcode dulu.');
+  if (!API.startsWith('https://')) return pesan('Link /exec belum ditempel di index.html.');
+  $('kode').value = kode;
+  pesan('Mencari…');
+  try {
+    const res = await fetch(API + '?kode=' + encodeURIComponent(kode));
+    tampil(await res.json());
+  } catch (e) {
+    pesan('Tidak bisa terhubung. Cek internet, link /exec, dan akses "Anyone".');
+  }
+}
+
+function tampil(d) {
+  if (d.status === 'error') return pesan('Kesalahan di Apps Script: ' + d.pesan);
+  if (d.status === 'kosong') return pesan('Barang ' + d.kode + ' belum ada. Tambahkan di sheet Barang.');
+  if (d.status === 'gagal') return pesan('Tidak ada di sheet, dan database dunia sedang tidak bisa diakses. Coba lagi.');
+  let h = d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : '';
+  h += '<div class="nama">' + aman(d.nama) + '</div>';
+  if (d.status === 'toko') {
+    const harga = d.harga === '' ? 'Harga belum diisi' : 'Rp' + Number(d.harga).toLocaleString('id-ID');
+    h += '<div class="harga">' + aman(harga) + '</div><div>Stok: ' + aman(d.stok) + '</div><div>' + aman(d.kategori) + '</div>';
+  } else {
+    h += '<div>' + aman(d.merek) + ' ' + aman(d.ukuran) + '</div><p>Dari Open Food Facts / database terbuka sejenis (tanpa harga).</p>';
+  }
+  $('hasil').innerHTML = h + '<div class="kode">Barcode ' + aman(d.kode) + '</div>';
+  if (navigator.vibrate) navigator.vibrate(100);
+}
+
+async function berhenti() {
+  if (!scanner) return;
+  const s = scanner;
+  scanner = null;
+  try { await s.stop(); s.clear(); } catch (e) {}
+  $('live').textContent = 'Scan dengan kamera';
+}
+
+$('live').onclick = async () => {
+  if (scanner) return berhenti();
+  scanner = new Html5Qrcode('kamera');
+  $('live').textContent = 'Tutup kamera';
+  try {
+    await scanner.start({ facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 260, height: 140 } },
+      async teks => { if (!scanner) return; await berhenti(); cari(teks); });
+  } catch (e) {
+    scanner = null;
+    $('live').textContent = 'Scan dengan kamera';
+    pesan('Kamera tidak bisa dibuka. Izinkan kamera di pengaturan situs, atau pakai Foto barcode.');
+  }
+};
+
+$('foto').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  await berhenti();
+  pesan('Membaca foto…');
+  try {
+    cari(await new Html5Qrcode('bantu').scanFile(file, false));
+  } catch (err) {
+    pesan('Barcode tidak terbaca. Foto lebih dekat, terang, dan tegak lurus.');
+  }
+  e.target.value = '';
+};
+
+$('cari').onclick = () => cari($('kode').value);
+$('kode').onkeydown = e => { if (e.key === 'Enter') cari($('kode').value); };
+</script>
+</body>
+</html>
