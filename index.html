@@ -7,6 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Cek Harga</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -149,8 +150,8 @@
 <div id="struk" class="layar" hidden><div class="kotak">
   <div id="isiStruk"></div>
   <select id="lebar" aria-label="Lebar kertas struk"><option value="58">Kertas struk 58 mm</option><option value="80">Kertas struk 80 mm</option></select>
-  <button id="wa">Kirim invoice</button>
-  <button id="cetak" class="lain">Cetak / simpan PDF</button>
+  <button id="wa">Bagikan PDF</button>
+  <button id="cetak" class="lain">Buka PDF</button>
   <button id="lanjut" class="lain">Transaksi baru</button>
 </div></div>
 <div id="tunggu" class="layar" role="status" hidden><div class="kotak"><div class="putar"></div><b id="teksTunggu"></b></div></div>
@@ -235,6 +236,45 @@ function pindah(m) {
   kartuIni = null;
 }
 let kartuIni = null; // barang yang sedang tampil di kartu
+
+let suara = null, inv = null;
+function siapkanSuara() { // harus dipanggil dari sentuhan pengguna
+  try { suara = suara || new (window.AudioContext || window.webkitAudioContext)(); suara.resume(); } catch (e) {}
+}
+function bip() {
+  if (!suara) return;
+  const o = suara.createOscillator(), g = suara.createGain();
+  o.type = 'square'; o.frequency.value = 1850; g.gain.value = .2;
+  o.connect(g); g.connect(suara.destination);
+  o.start(); o.stop(suara.currentTime + .12);
+}
+function buatPdf() {
+  const lebar = Number($('lebar').value), m = 3, isi = lebar - 2 * m, t = 3.6;
+  const ukur = new jspdf.jsPDF({ unit: 'mm' });
+  ukur.setFont('courier'); ukur.setFontSize(8);
+  const baris = [];
+  const tulis = (teks, rata, tebal) => ukur.splitTextToSize(String(teks), isi).forEach(x => baris.push({ x, rata, tebal }));
+  const garis = () => baris.push({ x: '-'.repeat(Math.floor(isi / 1.7)) });
+  const duaSisi = (kiri, kanan, tebal) => { baris.push({ x: kiri, tebal, kanan }); };
+  tulis(toko, 'center', true); tulis(inv.no, 'center'); tulis(inv.tanggal, 'center'); tulis('Pembeli: ' + inv.pembeli); garis();
+  inv.items.forEach(x => { tulis(x.nama); duaSisi(x.qty + ' x ' + rp(x.harga), rp(x.qty * x.harga)); });
+  garis(); duaSisi('TOTAL', rp(inv.total), true); tulis('Terima kasih', 'center');
+  const tinggi = Math.max(baris.length * t + 10, lebar + 1);
+  const pdf = new jspdf.jsPDF({ unit: 'mm', format: [lebar, tinggi] });
+  pdf.setFontSize(8);
+  baris.forEach((b, i) => {
+    const y = 6 + i * t;
+    pdf.setFont('courier', b.tebal ? 'bold' : 'normal');
+    pdf.text(b.x, b.rata === 'center' ? lebar / 2 : m, y, { align: b.rata || 'left' });
+    if (b.kanan) pdf.text(b.kanan, lebar - m, y, { align: 'right' });
+  });
+  return pdf.output('blob');
+}
+function unduh(url) {
+  const a = document.createElement('a');
+  a.href = url; a.download = inv.no + '.pdf';
+  document.body.appendChild(a); a.click(); a.remove();
+}
 function aturKartu() {
   const el = $('atur');
   if (!el || !kartuIni) return;
@@ -336,6 +376,7 @@ async function berhenti() {
   try { await s.stop(); s.clear(); } catch (e) {}
 }
 $('live').onclick = async () => {
+  siapkanSuara();
   if (scanner) return berhenti();
   scanner = new Html5Qrcode('kamera', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
   $('teksScan').textContent = 'Selesai scan (tutup kamera)';
@@ -347,6 +388,7 @@ $('live').onclick = async () => {
         const sama = teks === kodeAkhir && kini - dilihat < 2000; // barang yang sama masih di depan kamera
         kodeAkhir = teks; dilihat = kini;
         if (sama || sibuk) return;
+        bip();
         clearTimeout(waktu);
         gagalFoto = 0;
         sibuk = true;
@@ -407,6 +449,7 @@ $('bayar').onclick = async () => {
   try {
     const d = await kirim({ aksi: 'jual', id: idJual, pembeli: $('pembeli').value, items: cart.map(x => ({ kode: x.kode, qty: x.qty })) });
     if (d.status === 'terjual') {
+      inv = d;
       $('isiStruk').innerHTML = '<h2>' + aman(toko) + '</h2><p>' + aman(d.no) + '<br>' + aman(d.tanggal) + '<br>Pembeli: ' + aman(d.pembeli) + '</p>' +
         d.items.map(x => '<div class="baris"><span>' + aman(x.nama) + '<br>' + x.qty + ' x ' + rp(x.harga) + '</span><b>' + rp(x.qty * x.harga) + '</b></div>').join('') +
         '<div class="total"><span>Total</span><span>' + rp(d.total) + '</span></div>';
@@ -424,20 +467,22 @@ $('bayar').onclick = async () => {
   tunggu();
   $('bayar').disabled = false;
 };
-$('wa').onclick = () => {
-  if (navigator.share) navigator.share({ text: teksStruk }).catch(() => {});
-  else window.open('https://wa.me/?text=' + encodeURIComponent(teksStruk));
+$('wa').onclick = async () => {
+  try {
+    const file = new File([buatPdf()], inv.no + '.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else unduh(URL.createObjectURL(file));
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('PDF gagal dibagikan. Coba tombol Buka PDF.');
+  }
 };
 $('cetak').onclick = () => {
-  const lebar = Number($('lebar').value), isi = $('isiStruk');
-  // ukur tinggi struk supaya panjang halaman pas dengan isinya
-  isi.style.cssText = 'width:' + (lebar - 6) + 'mm;font-size:11px';
-  const tinggi = Math.ceil(isi.scrollHeight * 25.4 / 96) + 12;
-  isi.style.cssText = '';
-  let gaya = $('halaman');
-  if (!gaya) { gaya = document.head.appendChild(document.createElement('style')); gaya.id = 'halaman'; }
-  gaya.textContent = '@page { size: ' + lebar + 'mm ' + tinggi + 'mm; margin: 0; } :root { --kertas: ' + lebar + 'mm; }';
-  window.print();
+  try {
+    const url = URL.createObjectURL(buatPdf());
+    if (!window.open(url, '_blank')) unduh(url);
+  } catch (e) {
+    alert('PDF gagal dibuat. Muat ulang halaman lalu coba lagi.');
+  }
 };
 $('lanjut').onclick = () => $('struk').hidden = true;
 $('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
