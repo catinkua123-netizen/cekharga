@@ -55,7 +55,7 @@
   .cariBaris input { flex: 1; min-width: 0; margin: 0; }
   #cari { flex: none; width: 58px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
   #keranjang { background: #fff; border-radius: 22px; padding: 4px 16px 6px; box-shadow: 0 4px 16px rgba(11,93,81,.1); }
-  select { width: 100%; font: inherit; padding: 12px; margin: 8px 0 12px; border-radius: 12px; }
+  select { display: block; width: 100%; font: inherit; font-size: 17px; padding: 14px; margin: 4px 0 12px; border-radius: 14px; border: 1px solid #b8cfc8; background: #fff; color: #12302b; }
   #isiStruk { text-align: left; font-family: "Courier New", monospace; font-size: 14px; line-height: 1.35; }
   #isiStruk h2, #isiStruk h2 + p { text-align: center; margin: 0 0 8px; }
   #isiStruk .baris { align-items: flex-end; gap: 6px; padding: 4px 0; border-bottom: 1px dashed #999; }
@@ -129,14 +129,14 @@
       <input id="nama" placeholder="Nama barang">
       <input id="harga" type="number" inputmode="numeric" placeholder="Harga">
       <input id="stok" type="number" inputmode="numeric" placeholder="Stok">
-      <input id="kategori" placeholder="Kategori">
+      <select id="kategori" aria-label="Kategori"></select>
       <button id="simpan">Simpan barang</button>
     </div>
     <div id="edit" hidden>
       <label>Nama barang<input id="eNama"></label>
       <label>Harga (Rp)<input id="eHarga" type="number" inputmode="numeric"></label>
       <label>Tambah stok<input id="eTambah" type="number" placeholder="Misal 10 (minus untuk koreksi)"></label>
-      <label>Kategori<input id="eKategori"></label>
+      <label>Kategori<select id="eKategori"></select></label>
       <button id="perbarui">Simpan perubahan</button>
     </div>
     <section id="keranjang">
@@ -281,6 +281,18 @@ function unduh(url) {
   a.href = url; a.download = inv.no + '.pdf';
   document.body.appendChild(a); a.click(); a.remove();
 }
+const KATEGORI = ['Makanan', 'Minuman', 'Camilan', 'Sembako', 'Bumbu dapur', 'Susu dan produk bayi', 'Rokok dan korek',
+  'Kebutuhan rumah tangga', 'Kebersihan', 'Perawatan tubuh', 'Skincare', 'Kosmetik', 'Obat-obatan', 'Alat kesehatan',
+  'Alat tulis kantor', 'Buku dan majalah', 'Elektronik', 'Komputer dan aksesori', 'HP dan aksesori', 'Peralatan listrik',
+  'Perabot dan furnitur', 'Peralatan dapur', 'Peralatan kantor', 'Alat dan perkakas', 'Bahan bangunan', 'Otomotif',
+  'Pakaian', 'Sepatu dan tas', 'Perhiasan dan jam', 'Mainan', 'Olahraga', 'Pertanian dan taman', 'Perlengkapan hewan', 'Lainnya'];
+['kategori', 'eKategori'].forEach(id => $(id).innerHTML = '<option value="">Pilih kategori</option>' + KATEGORI.map(k => '<option>' + k + '</option>').join(''));
+// kategori lama dari sheet yang tidak ada di daftar tetap dipertahankan
+function pilihKategori(nilai) {
+  const el = $('eKategori');
+  if (nilai && ![...el.options].some(o => o.value === nilai)) el.add(new Option(nilai, nilai));
+  el.value = nilai || '';
+}
 function aturKartu() {
   const el = $('atur');
   if (!el || !kartuIni) return;
@@ -361,7 +373,7 @@ async function cari(kode) {
     kartuIni = null;
     if (!tambah && d.status === 'toko') {
       barang = d; idUbah = '';
-      $('eNama').value = d.nama; $('eHarga').value = d.harga; $('eKategori').value = d.kategori; $('eTambah').value = '';
+      $('eNama').value = d.nama; $('eHarga').value = d.harga; pilihKategori(d.kategori); $('eTambah').value = '';
       $('edit').hidden = false;
       await berhenti();
     }
