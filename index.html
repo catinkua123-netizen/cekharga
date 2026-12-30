@@ -46,6 +46,14 @@
   .kotak { background: #fff; color: #12302b; border-radius: 20px; padding: 24px; max-width: 320px; width: 100%; }
   .putar { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; border: 6px solid #dcebe6; border-top-color: #ffcf33; border-right-color: #0b5d51; animation: putar .8s linear infinite; }
   @keyframes putar { to { transform: rotate(360deg); } }
+  header { border-radius: 0 0 28px 28px; padding-bottom: 52px; }
+  main { margin-top: -38px; }
+  #live { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: min(100%, 210px); aspect-ratio: 1; margin: 0 auto 18px; border-radius: 32px; background: #ffcf33; color: #12302b; border: 6px solid #fff; box-shadow: 0 10px 24px rgba(11,93,81,.25); }
+  #live:active, #cari:active { transform: scale(.96); }
+  .cariBaris { display: flex; gap: 10px; margin-bottom: 16px; }
+  .cariBaris input { flex: 1; min-width: 0; margin: 0; }
+  #cari { flex: none; width: 58px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+  #keranjang { background: #fff; border-radius: 22px; padding: 4px 16px 6px; box-shadow: 0 4px 16px rgba(11,93,81,.1); }
 </style>
 </head>
 <body>
@@ -66,10 +74,11 @@
   <header><div><h1 id="toko"></h1><button id="logout">Keluar</button></div></header>
   <main>
     <div id="kamera"></div>
-    <button id="live">Scan barcode</button>
-    <label class="btn lain">Scan dari foto<input id="fotoKode" type="file" accept="image/*" capture="environment" hidden></label>
-    <input id="kode" inputmode="numeric" placeholder="Ketik angka barcode">
-    <button id="cari" class="lain">Cari barang</button>
+    <button id="live"><svg viewBox="0 0 24 24" width="68" height="68" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 012-2h3M16 3h3a2 2 0 012 2v3M21 16v3a2 2 0 01-2 2h-3M8 21H5a2 2 0 01-2-2v-3M7 8v8M10 8v8M14 8v8M17 8v8"/></svg><span id="teksScan">Scan barcode</span></button>
+    <div class="cariBaris">
+      <input id="kode" inputmode="numeric" placeholder="Ketik angka barcode">
+      <button id="cari" aria-label="Cari barang"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+    </div>
     <div id="hasil" aria-live="polite"></div>
     <div id="form" hidden>
       <img id="pratinjau" alt="Foto barang" hidden>
@@ -230,13 +239,13 @@ async function berhenti() {
   if (!scanner) return;
   const s = scanner;
   scanner = null;
-  $('live').textContent = 'Scan barcode';
+  $('teksScan').textContent = 'Scan barcode';
   try { await s.stop(); s.clear(); } catch (e) {}
 }
 $('live').onclick = async () => {
   if (scanner) return berhenti();
   scanner = new Html5Qrcode('kamera', { experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-  $('live').textContent = 'Selesai scan (tutup kamera)';
+  $('teksScan').textContent = 'Selesai scan (tutup kamera)';
   try {
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 150 } },
       async teks => {
@@ -257,27 +266,10 @@ $('live').onclick = async () => {
     if (scanner && !kodeAkhir) waktu = setTimeout(async () => { await berhenti(); $('popup').hidden = false; }, 12000);
   } catch (e) {
     scanner = null;
-    $('live').textContent = 'Scan barcode';
+    $('teksScan').textContent = 'Scan barcode';
     pesan('Kamera tidak bisa dibuka. Izinkan kamera di pengaturan situs.');
   }
 };
-$('fotoKode').onchange = async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  await berhenti();
-  tunggu('Membaca foto…');
-  try {
-    const teks = await new Html5Qrcode('bantu').scanFile(file, false);
-    gagalFoto = 0;
-    cari(teks);
-  } catch (err) {
-    tunggu();
-    pesan('Barcode tidak terbaca.');
-    if (++gagalFoto >= 2) { gagalFoto = 0; $('popup').hidden = false; }
-  }
-  e.target.value = '';
-};
-
 // foto barang diperkecil dulu supaya cepat terkirim
 $('fotoBarang').onchange = e => {
   const file = e.target.files[0];
