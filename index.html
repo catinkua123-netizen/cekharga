@@ -96,6 +96,14 @@
   #senter { position: absolute; top: 10px; left: 10px; z-index: 4; width: auto; margin: 0; padding: 11px 14px; font-size: 14px; border-radius: 22px; background: rgba(0,0,0,.65); }
   #senter[aria-pressed="true"] { background: #ffcf33; color: #12302b; }
   #zoom { position: absolute; left: 16px; bottom: 10px; z-index: 4; width: calc(100% - 32px); margin: 0; padding: 0; }
+  #boxTabel { display: none; background: #fff; border-radius: 18px; overflow: hidden; margin-top: 12px; box-shadow: 0 4px 16px rgba(11,93,81,.1); }
+  .mode-data #boxTabel { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { background: #0b5d51; color: #fff; text-align: left; }
+  th, td { padding: 11px 10px; vertical-align: top; }
+  td { border-bottom: 1px solid #dcebe6; overflow-wrap: anywhere; }
+  th:nth-child(n+2), td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+  tr[data-kode] { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -144,6 +152,12 @@
       <label>Kategori<select id="eKategori"></select></label>
       <button id="perbarui">Simpan perubahan</button>
     </div>
+    <section id="boxTabel">
+      <table>
+        <thead><tr><th>Nama barang</th><th>Stok</th><th>Harga</th></tr></thead>
+        <tbody id="isiTabel"></tbody>
+      </table>
+    </section>
     <section id="keranjang">
       <h2>Keranjang belanja</h2>
       <div id="daftar"></div>
@@ -245,6 +259,8 @@ function pindah(m) {
   $('form').hidden = $('edit').hidden = true;
   $('hasil').innerHTML = $('kode').value = '';
   kartuIni = null;
+  $('kode').placeholder = m === 'data' ? 'Cari nama atau kode' : 'Ketik kode barang';
+  if (m === 'data') muatDaftar();
 }
 let kartuIni = null; // barang yang sedang tampil di kartu
 
@@ -297,6 +313,36 @@ function pilihKategori(nilai) {
   const el = $('eKategori');
   if (nilai && ![...el.options].some(o => o.value === nilai)) el.add(new Option(nilai, nilai));
   el.value = nilai || '';
+}
+let semua = [];
+function isiTabel(kata = '') {
+  const k = kata.trim().toLowerCase();
+  const cocok = semua.filter(x => (x.nama + ' ' + x.kode).toLowerCase().includes(k));
+  $('isiTabel').innerHTML = cocok.map(x => '<tr data-kode="' + aman(x.kode) + '" tabindex="0"><td>' + aman(x.nama) + '</td><td>' + aman(x.stok) + '</td><td>' + (x.harga === '' ? '-' : rp(x.harga)) + '</td></tr>').join('') || '<tr><td colspan="3">Tidak ada barang yang cocok.</td></tr>';
+  return cocok;
+}
+async function muatDaftar() {
+  $('isiTabel').innerHTML = '<tr><td colspan="3">Memuat daftar…</td></tr>';
+  try {
+    const d = await kirim({ aksi: 'daftar' });
+    if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
+    if (d.status !== 'daftar') throw new Error();
+    semua = d.items;
+    isiTabel();
+  } catch (e) {
+    $('isiTabel').innerHTML = '<tr><td colspan="3">Daftar belum bisa dimuat. Buka ulang tab ini.</td></tr>';
+  }
+}
+// di Data Barang, kotak cari menerima nama atau kode
+function jalankanCari() {
+  const teks = $('kode').value.trim();
+  if (mode !== 'data' || !teks) return cari(teks);
+  if (semua.some(x => x.kode === teks)) return cari(teks);
+  const cocok = isiTabel(teks);
+  if (cocok.length === 1) return cari(cocok[0].kode);
+  if (cocok.length) return pesan('Pilih barang di tabel.');
+  if (/\s/.test(teks)) return pesan('Nama barang tidak ditemukan.');
+  cari(teks);
 }
 function aturKartu() {
   const el = $('atur');
@@ -488,7 +534,7 @@ $('simpan').onclick = async () => {
   try {
     const d = await kirim({ aksi: 'simpan', kode: baru, foto, nama: $('nama').value,
       harga: $('harga').value, stok: $('stok').value, kategori: $('kategori').value });
-    if (d.status === 'tersimpan') await cari(baru);
+    if (d.status === 'tersimpan') { await cari(baru); if (mode === 'data') muatDaftar(); }
     else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
@@ -557,6 +603,7 @@ $('perbarui').onclick = async () => {
       cart = cart.filter(x => x.kode !== barang.kode); // harga/stok lama dibuang
       gambarCart();
       await cari(barang.kode);
+      muatDaftar();
     } else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
@@ -566,8 +613,16 @@ $('perbarui').onclick = async () => {
   $('perbarui').disabled = false;
 };
 $('tutupScan').onclick = () => berhenti();
-$('cari').onclick = () => cari($('kode').value);
-$('kode').onkeydown = e => { if (e.key === 'Enter') cari($('kode').value); };
+$('cari').onclick = jalankanCari;
+$('kode').oninput = () => { if (mode === 'data') isiTabel($('kode').value); };
+$('isiTabel').onclick = async e => {
+  const baris = e.target.closest('tr[data-kode]');
+  if (!baris) return;
+  await cari(baris.dataset.kode);
+  $('hasil').scrollIntoView({ behavior: 'smooth' });
+};
+$('isiTabel').onkeydown = e => { if (e.key === 'Enter') $('isiTabel').onclick(e); };
+$('kode').onkeydown = e => { if (e.key === 'Enter') jalankanCari(); };
 try { cart = JSON.parse(localStorage.cart || '[]'); idJual = localStorage.idJual || ''; } catch (e) {}
 gambarCart();
 layar(!!token);
