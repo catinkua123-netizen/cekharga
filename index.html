@@ -80,6 +80,15 @@
   #edit input { margin-top: 4px; }
   .mode-data #keranjang { display: none; }
   @media print { nav { display: none; } }
+  /* tiga bagian: header, isi (digulir), footer */
+  #app { height: 100dvh; display: flex; flex-direction: column; }
+  header { flex: none; border-radius: 0 0 22px 22px; padding: calc(14px + env(safe-area-inset-top)) 16px 14px; box-shadow: 0 4px 14px rgba(11,93,81,.25); }
+  #logout { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; }
+  main { flex: 1; min-height: 0; overflow-y: auto; margin: 0 auto; padding: 18px 16px 24px; }
+  nav { position: static; flex: none; border-radius: 22px 22px 0 0; }
+  #judul { display: none; }
+  .info { background: #dcebe6; border-radius: 12px; padding: 10px 14px; margin: 0; }
+  @media print { #app { display: none !important; } }
 </style>
 </head>
 <body>
@@ -97,7 +106,7 @@
 </section>
 
 <div id="app" hidden>
-  <header><div><h1 id="toko"></h1><button id="logout">Keluar</button></div></header>
+  <header><div><h1 id="toko"></h1><button id="logout" aria-label="Keluar" title="Keluar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9"/></svg></button></div></header>
   <main>
     <h2 id="judul">Kasir</h2>
     <div id="kamera"></div>
@@ -285,12 +294,12 @@ async function cari(kode) {
     let h = '';
     if (d.nama) {
       const info = d.status === 'toko'
-        ? '<strong>' + (d.harga === '' ? '-' : rp(d.harga)) + '</strong>Stok: ' + aman(d.stok) + '<br>Kategori: ' + aman(d.kategori) + (tambah ? '<br><b>' + masukCart(d) + '</b><div id="atur"></div>' : '')
+        ? '<strong>' + (d.harga === '' ? '-' : rp(d.harga)) + '</strong>Stok: ' + aman(d.stok) + '<br>Kategori: ' + aman(d.kategori) + ''
         : '<br>Data dari database dunia';
       h = '<div class="kartu"><div class="gbr">' + (d.foto ? '<img src="' + aman(d.foto) + '" alt="" onerror="this.remove()">' : 'Tanpa foto') + '</div><div class="isi"><b>' + aman(d.nama) + '</b>' + info + '</div></div>';
     }
     if (d.status !== 'toko' && tambah) {
-      $('hasil').innerHTML = h + '<p><b>Barang ' + aman(kode) + ' belum terdaftar.</b></p><button data-daftar="' + aman(kode) + '">Daftarkan barang</button>';
+      $('hasil').innerHTML = '<p><b>Barang ' + aman(kode) + ' belum terdaftar.</b></p><button data-daftar="' + aman(kode) + '">Daftarkan barang</button>';
     } else if (d.status !== 'toko') {
       await berhenti();
       h += '<p>Belum ada di toko. Foto barangnya dan lengkapi data.</p>';
@@ -300,8 +309,10 @@ async function cari(kode) {
       $('pratinjau').hidden = true;
       $('form').hidden = false;
     }
+    // di Kasir tidak pakai kartu, cukup keterangan singkat
+    if (tambah && d.status === 'toko') h = '<p class="info"><b>' + aman(d.nama) + '</b>: ' + masukCart(d) + '</p>';
     if (!(tambah && d.status !== 'toko')) $('hasil').innerHTML = h;
-    kartuIni = tambah && d.status === 'toko' ? d : null;
+    kartuIni = null;
     if (!tambah && d.status === 'toko') {
       barang = d; idUbah = '';
       $('eNama').value = d.nama; $('eHarga').value = d.harga; $('eKategori').value = d.kategori; $('eTambah').value = '';
