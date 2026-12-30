@@ -99,12 +99,18 @@
   #boxTabel { display: none; background: #fff; margin-top: 12px; }
   .mode-data #boxTabel, .mencari #boxTabel { display: block; margin-bottom: 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { background: #7ddc8a; color: #12302b; text-align: left; }
+  th { background: #0b5d51; color: #fff; text-align: left; }
   th, td { padding: 11px 10px; vertical-align: top; }
   th, td { border: 1px solid #9bb5ad; }
   td { overflow-wrap: anywhere; }
   th:nth-child(n+2), td:nth-child(n+2) { text-align: right; white-space: nowrap; }
   tr[data-kode] { cursor: pointer; }
+  #segar { margin: 10px 0 0; padding: 11px; font-size: 14px; }
+  .mencari #segar { display: none; }
+  /* spinner glassmorph transparan */
+  #tunggu { background: rgba(6,40,35,.18); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+  #tunggu .kotak { max-width: 230px; background: rgba(255,255,255,.35); border: 1px solid rgba(255,255,255,.6); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); box-shadow: 0 8px 32px rgba(6,40,35,.25), inset 0 1px 0 rgba(255,255,255,.6); text-shadow: 0 1px 2px rgba(255,255,255,.8); }
+  .putar { border-color: rgba(255,255,255,.45); border-top-color: #ffcf33; border-right-color: #0b5d51; filter: drop-shadow(0 2px 6px rgba(11,93,81,.35)); }
 </style>
 </head>
 <body>
@@ -157,6 +163,7 @@
         <thead><tr><th>Nama barang</th><th>Stok</th><th>Harga</th></tr></thead>
         <tbody id="isiTabel"></tbody>
       </table>
+      <button id="segar" type="button" class="lain">Muat ulang data</button>
     </section>
     <section id="keranjang">
       <h2>Keranjang belanja</h2>
@@ -215,6 +222,7 @@ function keluar(info) {
   $('hasil').innerHTML = '';
   $('form').hidden = true;
   cart = []; idJual = ''; gambarCart();
+  semua = []; dataBerubah(); $('isiTabel').innerHTML = '';
   $('struk').hidden = true;
   pindah('kasir');
   $('info').textContent = info || '';
@@ -321,17 +329,38 @@ function isiTabel(kata = '') {
   $('isiTabel').innerHTML = cocok.map(x => '<tr data-kode="' + aman(x.kode) + '" tabindex="0"><td>' + aman(x.nama) + '</td><td>' + aman(x.stok) + '</td><td>' + (x.harga === '' ? '-' : rp(x.harga)) + '</td></tr>').join('') || '<tr><td colspan="3">Tidak ditemukan. Untuk kode baru, tekan Enter di keyboard.</td></tr>';
   return cocok;
 }
-async function muatDaftar() {
-  $('isiTabel').innerHTML = '<tr><td colspan="3">Memuat daftar…</td></tr>';
+// daftar hanya diambil dari server kalau belum pernah dimuat atau ada perubahan
+let versiData = 1, versiTermuat = 0, sedangMuat = null;
+const dataBerubah = () => { versiData++; };
+function muatDaftar() {
+  if (versiTermuat === versiData) { isiTabel($('kode').value); return Promise.resolve(); }
+  if (!sedangMuat) sedangMuat = ambilDaftar().finally(() => { sedangMuat = null; });
+  if (mode === 'data') { tunggu('Memuat daftar…'); return sedangMuat.finally(() => tunggu()); }
+  return sedangMuat;
+}
+async function ambilDaftar() {
+  const versi = versiData, sesi = token;
+  if (!semua.length) $('isiTabel').innerHTML = '<tr><td colspan="3">Memuat daftar…</td></tr>';
   try {
     const d = await kirim({ aksi: 'daftar' });
+    if (sesi !== token) return; // sudah logout atau ganti akun
     if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
     if (d.status !== 'daftar') throw new Error();
     semua = d.items;
+    versiTermuat = versi;
     isiTabel($('kode').value);
   } catch (e) {
-    $('isiTabel').innerHTML = '<tr><td colspan="3">Daftar belum bisa dimuat. Buka ulang tab ini.</td></tr>';
+    if (sesi !== token) return;
+    if (semua.length) pesan('Daftar belum bisa diperbarui. Tekan Muat ulang data.');
+    else $('isiTabel').innerHTML = '<tr><td colspan="3">Daftar belum bisa dimuat. Tekan Muat ulang data.</td></tr>';
   }
+}
+// bandingkan hasil cari dengan daftar tersimpan, supaya perubahan dari HP lain ikut terdeteksi
+function cekPerubahan(d, kode) {
+  if (versiTermuat !== versiData || d.status === 'error') return;
+  const x = semua.find(y => String(y.kode) === String(d.kode || kode));
+  if (d.status !== 'toko') { if (x) dataBerubah(); return; }
+  if (!x || ['nama', 'harga', 'stok'].some(f => String(x[f]) !== String(d[f]))) dataBerubah();
 }
 // di Data Barang, kotak cari menerima nama atau kode
 function jalankanCari() {
@@ -400,6 +429,7 @@ async function cari(kode) {
     if (asal !== mode) return;
     if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
     if (d.status === 'error') return pesan(d.pesan);
+    cekPerubahan(d, kode);
     let h = '';
     if (d.nama) {
       const info = d.status === 'toko'
@@ -534,10 +564,11 @@ $('simpan').onclick = async () => {
   try {
     const d = await kirim({ aksi: 'simpan', kode: baru, foto, nama: $('nama').value,
       harga: $('harga').value, stok: $('stok').value, kategori: $('kategori').value });
-    if (d.status === 'tersimpan') { await cari(baru); if (mode === 'data') muatDaftar(); }
+    if (d.status === 'tersimpan') { dataBerubah(); await cari(baru); if (mode === 'data') await muatDaftar(); }
     else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
+    dataBerubah();
     pesan('Belum pasti tersimpan. Cari lagi barcodenya untuk mengecek.');
   }
   tunggu();
@@ -552,6 +583,7 @@ $('bayar').onclick = async () => {
   try {
     const d = await kirim({ aksi: 'jual', id: idJual, pembeli: $('pembeli').value, items: cart.map(x => ({ kode: x.kode, qty: x.qty })) });
     if (d.status === 'terjual') {
+      dataBerubah();
       inv = d;
       $('isiStruk').innerHTML = '<h2>' + aman(toko) + '</h2><p>' + aman(d.no) + '<br>' + aman(d.tanggal) + '<br>Pembeli: ' + aman(d.pembeli) + '</p>' +
         d.items.map(x => '<div class="baris"><span>' + aman(x.nama) + '<br>' + x.qty + ' x ' + rp(x.harga) + '</span><b>' + rp(x.qty * x.harga) + '</b></div>').join('') +
@@ -565,6 +597,7 @@ $('bayar').onclick = async () => {
     } else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
+    dataBerubah();
     pesan('Koneksi terputus. Tekan Selesaikan transaksi lagi.');
   }
   tunggu();
@@ -592,6 +625,7 @@ $('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
 $('tutup').onclick = () => { $('popup').hidden = true; $('kode').focus(); };
 $('tabKasir').onclick = () => pindah('kasir');
 $('tabData').onclick = () => pindah('data');
+$('segar').onclick = () => { dataBerubah(); muatDaftar(); };
 $('perbarui').onclick = async () => {
   if (!idUbah) idUbah = Date.now() + '-' + Math.random().toString(36).slice(2);
   $('perbarui').disabled = true;
@@ -602,11 +636,13 @@ $('perbarui').onclick = async () => {
     if (d.status === 'tersimpan') {
       cart = cart.filter(x => x.kode !== barang.kode); // harga/stok lama dibuang
       gambarCart();
+      dataBerubah();
       await cari(barang.kode);
-      muatDaftar();
+      if (mode === 'data') await muatDaftar();
     } else if (d.status === 'keluar') keluar('Sesi habis, masuk lagi.');
     else pesan(d.pesan);
   } catch (e) {
+    dataBerubah();
     pesan('Koneksi terputus. Tekan Simpan perubahan lagi.');
   }
   tunggu();
