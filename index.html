@@ -19,7 +19,7 @@
   button, .btn { background: #0b5d51; color: #fff; border: 0; font-weight: 700; text-align: center; cursor: pointer; }
   button:disabled { opacity: .6; }
   .sandi { position: relative; }
-  .sandi input { padding-right: 90px; }
+  .sandi input { padding-right: 60px; }
   .sandi button { position: absolute; right: 4px; top: 4px; width: auto; margin: 0; padding: 11px; background: none; color: #0b5d51; }
   #login #masuk { background: #ffcf33; color: #12302b; }
   header { background: #0b5d51; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 16px 18px; }
@@ -32,6 +32,10 @@
   #hasil:not(:empty) { background: #ffcf33; padding: 18px; border-radius: 14px; margin-bottom: 12px; }
   #hasil img, #pratinjau { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 12px; border-radius: 10px; }
   .harga { font-size: 44px; font-weight: 900; }
+  .layar { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6,40,35,.75); text-align: center; }
+  .kotak { background: #fff; color: #12302b; border-radius: 20px; padding: 24px; max-width: 320px; width: 100%; }
+  .putar { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; border: 6px solid #dcebe6; border-top-color: #ffcf33; border-right-color: #0b5d51; animation: putar .8s linear infinite; }
+  @keyframes putar { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -42,7 +46,7 @@
   <input id="user" placeholder="Username" autocomplete="username" autocapitalize="none">
   <div class="sandi">
     <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
-    <button id="intip">Lihat</button>
+    <button id="intip" type="button" aria-label="Tampilkan password"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="coret" d="M4 20L20 4" style="display:none"/></svg></button>
   </div>
   <button id="masuk">Masuk</button>
   <p id="info" aria-live="polite"></p>
@@ -69,12 +73,21 @@
   </main>
 </div>
 <div id="bantu" hidden></div>
+<div id="tunggu" class="layar" role="status" hidden><div class="kotak"><div class="putar"></div><b id="teksTunggu"></b></div></div>
+<div id="popup" class="layar" role="alertdialog" aria-labelledby="judulPopup" hidden><div class="kotak">
+  <h2 id="judulPopup">Barcode belum terbaca</h2>
+  <p>Kamera mungkin buram. Bersihkan lensa kamera dulu, lalu atur jarak barang sekitar 10–20 cm di tempat yang terang.</p>
+  <button id="ulang">Coba lagi</button>
+  <button id="tutup" class="lain">Ketik angka saja</button>
+</div></div>
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbyYDk-PvEGluHAXaqja_ZWqiL-QcihU0GdodrVqShSgxrBdZ5gkYHE5wasTJlXLMqel/exec';
 const $ = id => document.getElementById(id);
 let scanner = null, baru = '', foto = '';
 let token = '', toko = '';
+let waktu = null, gagalFoto = 0;
+const tunggu = t => { $('teksTunggu').textContent = t || ''; $('tunggu').hidden = !t; };
 try { token = localStorage.token || ''; toko = localStorage.toko || ''; } catch (e) {}
 
 const aman = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -99,11 +112,13 @@ function keluar(info) {
 $('intip').onclick = () => {
   const lihat = $('pass').type === 'password';
   $('pass').type = lihat ? 'text' : 'password';
-  $('intip').textContent = lihat ? 'Tutup' : 'Lihat';
+  $('coret').style.display = lihat ? 'inline' : 'none';
+  $('intip').setAttribute('aria-label', lihat ? 'Sembunyikan password' : 'Tampilkan password');
 };
 $('masuk').onclick = async () => {
   $('masuk').disabled = true;
-  $('info').textContent = 'Memeriksa…';
+  $('info').textContent = '';
+  tunggu('Memeriksa login…');
   try {
     const d = await kirim({ aksi: 'login', user: $('user').value, pass: $('pass').value });
     if (d.status === 'masuk') {
@@ -115,6 +130,7 @@ $('masuk').onclick = async () => {
   } catch (e) {
     $('info').textContent = 'Tidak bisa terhubung. Cek internet dan deploy Apps Script.';
   }
+  tunggu();
   $('masuk').disabled = false;
 };
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
@@ -125,7 +141,8 @@ async function cari(kode) {
   if (!kode) return pesan('Isi atau scan barcode dulu.');
   $('kode').value = kode;
   $('form').hidden = true;
-  pesan('Mencari…');
+  pesan('');
+  tunggu('Mencari barang…');
   try {
     const d = await kirim({ aksi: 'cari', kode });
     if (d.status === 'keluar') return keluar('Sesi habis, masuk lagi.');
@@ -145,10 +162,13 @@ async function cari(kode) {
     $('hasil').innerHTML = h;
   } catch (e) {
     pesan('Tidak bisa terhubung. Cek internet lalu coba lagi.');
+  } finally {
+    tunggu();
   }
 }
 
 async function berhenti() {
+  clearTimeout(waktu);
   if (!scanner) return;
   const s = scanner;
   scanner = null;
@@ -161,7 +181,8 @@ $('live').onclick = async () => {
   $('live').textContent = 'Tutup kamera';
   try {
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 150 } },
-      async teks => { if (!scanner) return; await berhenti(); cari(teks); });
+      async teks => { if (!scanner) return; gagalFoto = 0; await berhenti(); cari(teks); });
+    if (scanner) waktu = setTimeout(async () => { await berhenti(); $('popup').hidden = false; }, 12000);
   } catch (e) {
     scanner = null;
     $('live').textContent = 'Scan barcode';
@@ -172,8 +193,16 @@ $('fotoKode').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
   await berhenti();
-  try { cari(await new Html5Qrcode('bantu').scanFile(file, false)); }
-  catch (err) { pesan('Barcode tidak terbaca. Foto lebih dekat dan terang.'); }
+  tunggu('Membaca foto…');
+  try {
+    const teks = await new Html5Qrcode('bantu').scanFile(file, false);
+    gagalFoto = 0;
+    cari(teks);
+  } catch (err) {
+    tunggu();
+    pesan('Barcode tidak terbaca.');
+    if (++gagalFoto >= 2) { gagalFoto = 0; $('popup').hidden = false; }
+  }
   e.target.value = '';
 };
 
@@ -199,7 +228,7 @@ $('fotoBarang').onchange = e => {
 $('simpan').onclick = async () => {
   if (!$('nama').value.trim()) return pesan('Isi nama barang dulu.');
   $('simpan').disabled = true;
-  pesan('Menyimpan…');
+  tunggu('Menyimpan barang…');
   try {
     const d = await kirim({ aksi: 'simpan', kode: baru, foto, nama: $('nama').value,
       harga: $('harga').value, stok: $('stok').value, kategori: $('kategori').value });
@@ -209,8 +238,11 @@ $('simpan').onclick = async () => {
   } catch (e) {
     pesan('Belum pasti tersimpan. Cari lagi barcodenya untuk mengecek.');
   }
+  tunggu();
   $('simpan').disabled = false;
 };
+$('ulang').onclick = () => { $('popup').hidden = true; $('live').click(); };
+$('tutup').onclick = () => { $('popup').hidden = true; $('kode').focus(); };
 $('cari').onclick = () => cari($('kode').value);
 $('kode').onkeydown = e => { if (e.key === 'Enter') cari($('kode').value); };
 layar(!!token);
